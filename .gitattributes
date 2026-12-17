@@ -1,3 +1,6 @@
-paper/** linguist-documentation
-presentation/** linguist-documentation
-results/** linguist-generated=true
+*.tex linguist-documentation=true
+*.bib linguist-documentation=true
+presentation/*.py linguist-documentation=true
+results/* linguist-generated=true
+results/*/* linguist-generated=true
+tests/*.cpp linguist-detectable=true
