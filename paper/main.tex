@@ -1,0 +1,304 @@
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{subcaption}
+
+\graphicspath{{../results/figures/}{figures/}}
+\newcommand{\tabdir}{../results/tables}
+
+\bibliographystyle{plainurl}
+
+\title{Is k-means++ Worth Its Cost? An Experimental Study of Seeding Strategies, Multi-Start Budgets, and Library Baselines}
+\titlerunning{Is k-means++ Worth Its Cost?}
+
+\author{Abdelrahman Sherif Ali}{Team Eigens, Faculty of Artificial Intelligence, Algorithms Course Project}{}{}{}
+\author{Alaa Elsayed Gabr}{Team Eigens, Faculty of Artificial Intelligence, Algorithms Course Project}{}{}{}
+\author{Alaa Basem AboElFadl}{Team Eigens, Faculty of Artificial Intelligence, Algorithms Course Project}{}{}{}
+\author{Omar Abdelaziz Salem}{Team Eigens, Faculty of Artificial Intelligence, Algorithms Course Project}{}{}{}
+\author{Tasneem El-Metwaly El-Emam}{Team Eigens, Faculty of Artificial Intelligence, Algorithms Course Project}{}{}{}
+\author{Rawan Abdelaleem Abdelhamid}{Team Eigens, Faculty of Artificial Intelligence, Algorithms Course Project}{}{}{}
+
+\authorrunning{Team Eigens (A.\ S.\ Ali et al.)}
+\Copyright{Abdelrahman Sherif Ali, Alaa Elsayed Gabr, Alaa Basem AboElFadl, Omar Abdelaziz Salem, Tasneem El-Metwaly El-Emam, and Rawan Abdelaleem Abdelhamid}
+
+\ccsdesc[500]{Theory of computation~Design and analysis of algorithms}
+\ccsdesc[300]{Theory of computation~Unsupervised learning and clustering}
+\ccsdesc[300]{Mathematics of computing~Mathematical software performance}
+
+\keywords{k-means clustering, k-means++, k-means$\parallel$, experimental algorithmics, Elkan's algorithm, SIMD, mlpack}
+
+\supplementdetails[subcategory={Source Code and Reproducibility Artifact}]{Software}{https://github.com/AlaaAboElfadl/kmeans-seeding}
+
+\nolinenumbers
+\hideLIPIcs
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Lloyd's algorithm for Euclidean $k$-means clustering is sensitive to initial center placement, motivating careful seeding methods such as \texttt{k-means++} ($O(\log k)$-competitive, $k$ sequential data passes) and \texttt{k-means$\parallel$} ($r$ parallelizable oversampling passes). We present a compiled C++17 experimental study evaluating whether \texttt{k-means++} is worth its seeding overhead compared to uniform \texttt{Random} seeding, an equal-time-budget multi-start \texttt{Random} baseline, \texttt{Greedy k-means++}, single- and 6-thread \texttt{k-means$\parallel$}, and production library baselines (\texttt{scikit-learn} and \texttt{mlpack}) across six held-out synthetic, UCI, and MNIST benchmarks (18 instances, 90 paired seeds per competitor). After tuning \texttt{k-means$\parallel$} strictly on a separate training split ($r{=}5, \ell{=}2k$), paired Wilcoxon signed-rank tests show that \texttt{k-means++} achieves statistically significant SSE reductions over both single-start \texttt{Random} ($p{=}0.0047$ across instances, $p{=}8.6{\times}10^{-8}$ across seeds; up to $141\times$ lower SSE on separated clusters and $3.57\times$ lower on \texttt{UCI-Shuttle}) and equal-time multi-start \texttt{Random} ($p{=}0.0047$ on SSE, $p{=}7.6{\times}10^{-6}$ on runtime), while incurring no statistically significant total-time penalty over \texttt{Random} ($p{=}0.966$). Conversely, on heavily overlapping Gaussians and dense balanced \texttt{MNIST-784}, \texttt{Random} matches \texttt{k-means++} within $0.5\%$ SSE and finishes $1.27$--$1.61\times$ faster. Multicore ablations confirm that \texttt{k-means$\parallel$} achieves $3.05\times$ seeding speedup on 6 threads where sequential \texttt{k-means++} slows down ($0.57\times$), and Elkan acceleration cuts distance evaluations by $20.5\times$ without overturning \texttt{k-means++}'s total-time advantage. Finally, benchmarking \texttt{mlpack 4.8.0} uncovered two upstream bugs---a pointer-arithmetic error restricting sampling to the first $12.5\%$ of points and an $O(nk^2d)$ recomputation loop---causing up to $190\times$ worse SSE until patched.
+\end{abstract}
+
+% =============================================================================
+\section{Introduction}
+\label{sec:intro}
+% =============================================================================
+Euclidean $k$-means clustering partitions a dataset $X = \{x_1,\dots,x_n\} \subset \mathbb{R}^d$ into $k$ clusters by choosing centers $C = \{c_1,\dots,c_k\} \subset \mathbb{R}^d$ that minimize the Sum of Squared Errors (SSE):
+\begin{equation}
+  \phi(X, C) \;=\; \sum_{i=1}^{n} \min_{c \in C} \|x_i - c\|_2^2.
+  \label{eq:sse}
+\end{equation}
+Minimizing~\eqref{eq:sse} is NP-hard even for $k = 2$ in general dimension or in the Euclidean plane~\cite{aloise2009np}. Consequently, practitioners rely almost universally on Lloyd's iterative refinement algorithm~\cite{lloyd1982least}, which alternates between assigning points to their nearest center and recomputing each center as its cluster mean. Because Lloyd's method converges only to a local minimum, both solution quality and iteration count depend heavily on the initial centers (the \emph{seeding} step).
+
+Uniform random initialization (Forgy~\cite{forgy1965cluster}) costs only $O(k)$ time, but offers no approximation guarantee: a single poorly placed cluster can leave the final SSE arbitrarily worse than optimal. Arthur and Vassilvitskii's \texttt{k-means++}~\cite{arthur2007kmeanspp} resolves this theoretically by sampling each successive center with probability proportional to its squared distance $D(x)^2$ from existing centers, guaranteeing an $O(\log k)$-approximation in expectation. Yet \texttt{k-means++} requires $k$ inherently sequential passes over the dataset---$O(nkd)$ distance work---creating a potential bottleneck as $n$, $d$, or $k$ grows. To eliminate this sequential barrier, Bahmani et al.~\cite{bahmani2012scalable} proposed \texttt{k-means$\parallel$}, which oversamples $\ell = \Theta(k)$ candidates per round in $r = O(\log \psi)$ parallelizable passes before reducing the candidate set to $k$ centers via weighted \texttt{k-means++}. Meanwhile, production libraries such as \texttt{scikit-learn}~\cite{pedregosa2011scikit} default to \emph{greedy} \texttt{k-means++} (evaluating $2 + \lfloor \ln k \rfloor$ candidate trials per step), and practitioners frequently ask whether running multiple fast random restarts within the same wall-clock budget could outperform careful seeding altogether.
+
+\subparagraph*{Research Question.}
+\emph{Is \texttt{k-means++} worth its seeding cost over uniform random seeding and \texttt{k-means$\parallel$}, measured in final clustering cost (SSE), Lloyd iterations, distance evaluations, and total wall-clock runtime across diverse real and synthetic datasets?}
+
+\subparagraph*{Contributions.}
+We answer this question through a rigorous, compiled C++17 experimental study with the following contributions:
+\begin{enumerate}
+  \item \textbf{Fair, AVX2-engineered C++17 benchmark suite:} We implement uniform \texttt{Random} (Floyd's $O(k)$ algorithm), \texttt{k-means++}, \texttt{Greedy k-means++}, \texttt{k-means$\parallel$} (single-threaded and multithreaded with zero-extra-distance weight tracking), an \emph{equal-time-budget multi-start Random} baseline, and both Standard and Elkan~\cite{elkan2003using} Lloyd engines, all sharing identical AVX2+FMA distance kernels and convergence criteria, cross-checked against \texttt{scikit-learn} to $< 4 \times 10^{-12}$ relative error.
+  \item \textbf{Held-out evaluation with statistical rigor:} Hyperparameters $(r, \ell)$ for \texttt{k-means$\parallel$} are tuned strictly on a separate training split (\texttt{Synth-Imb}, \texttt{UCI-PenDigits}) and evaluated on six held-out synthetic, UCI, and MNIST benchmarks using paired Wilcoxon signed-rank tests~\cite{wilcoxon1945individual} and Dolan--Mor\'e performance profiles~\cite{dolan2002benchmarking}.
+  \item \textbf{Theory--practice scaling and ablations:} We analyze log--log runtime scaling in $n$ and $k$, isolate the effect of Elkan triangle-inequality acceleration on the seeding-to-Lloyd ratio, and measure multicore speedup of \texttt{k-means$\parallel$} versus \texttt{k-means++}.
+  \item \textbf{Discovery of two upstream bugs in \texttt{mlpack 4.8.0}:} While benchmarking against the established C++ library \texttt{mlpack}~\cite{curtin2023mlpack4}, we uncovered a pointer-arithmetic bug that restricts \texttt{k-means++} sampling to the first $1/8$th of the dataset and an $O(nk^2d)$ distance-recomputation bug; we quantify their impact and provide a drop-in fix.
+\end{enumerate}
+
+% =============================================================================
+\section{Related Work}
+\label{sec:related}
+% =============================================================================
+Prior work on $k$-means seeding and acceleration spans four complementary threads.
+
+\subparagraph*{Foundational seeding and empirical comparisons.}
+Lloyd's algorithm~\cite{lloyd1982least} paired with Forgy's random selection~\cite{forgy1965cluster} was the de facto standard for decades despite its sensitivity to bad local minima. Arthur and Vassilvitskii~\cite{arthur2007kmeanspp} established that $D^2$-sampling (\texttt{k-means++}) yields an $O(\log k)$-expected approximation before Lloyd even begins, and observed empirically that it also reduces iteration counts. Celebi, Kingravi, and Vela~\cite{celebi2013comparative} conducted a comprehensive comparative study of eight linear-time initialization methods using non-parametric statistical tests, confirming that uniform random seeding performs poorly while \texttt{k-means++} and greedy variants are consistently strong. Our study extends Celebi et al.\ by jointly evaluating modern \texttt{k-means$\parallel$}, an equal-time multi-start random budget, Elkan-accelerated Lloyd's, and compiled C++ library baselines on larger high-dimensional benchmarks including MNIST~\cite{lecun1998gradient} and UCI Covertype.
+
+\subparagraph*{Scalable and approximate seeding.}
+To overcome the $k$ sequential data scans of \texttt{k-means++}, Bahmani et al.~\cite{bahmani2012scalable} introduced \texttt{k-means$\parallel$}, proving a constant-factor approximation in $O(\log \psi)$ rounds (and showing $r=5$ rounds suffice in practice). Subsequent work by Bachem et al.~\cite{bachem2016fast} replaced full data scans with Markov Chain Monte Carlo sampling (\texttt{AFK-MC$^2$}), achieving sublinear-in-$n$ seeding with provable distribution-free guarantees. Our work focuses directly on the practical crossover between exact \texttt{k-means++} and \texttt{k-means$\parallel$} in shared-memory multicore C++, where cache traffic and candidate re-clustering overhead dominate asymptotic round counts.
+
+\subparagraph*{Greedy variants and local search.}
+Although standard \texttt{k-means++} samples one center per step, \texttt{scikit-learn}~\cite{pedregosa2011scikit} popularized \emph{greedy} \texttt{k-means++}, which draws $2 + \lfloor \ln k \rfloor$ candidates per step and commits the candidate minimizing the resulting potential. Surprisingly, Grunau et al.~\cite{grunau2023greedy} recently proved a nearly tight worst-case approximation bound of $\tilde{\Theta}(\ell^3 \log^3 k)$ for greedy \texttt{k-means++}, showing that its worst-case guarantee is theoretically \emph{worse} than vanilla \texttt{k-means++} despite superior empirical performance---a classic theory--practice divergence that we test directly. Lattanzi and Sohler~\cite{lattanzi2019better} showed that appending $O(k \log \log k)$ local-search swaps after \texttt{k-means++} improves the approximation guarantee to $O(1)$.
+
+\subparagraph*{Accelerating Lloyd's iterations and production libraries.}
+Elkan~\cite{elkan2003using} used the triangle inequality with $O(nk)$ lower bounds to eliminate redundant point--center distance computations while producing identical clusterings to Standard Lloyd's; Hamerly~\cite{hamerly2010making} reduced memory overhead to $O(n)$ bounds at the cost of looser pruning in high dimensions. Production libraries such as \texttt{scikit-learn}~\cite{pedregosa2011scikit} and \texttt{mlpack 4}~\cite{curtin2023mlpack4} combine seeding with Elkan or BLAS-accelerated Lloyd iterations. Crucially, faster Lloyd refinement shrinks the refinement denominator, potentially altering whether expensive seeding remains worthwhile in total wall-clock time---an interaction we isolate via ablation.
+
+% =============================================================================
+\section{Algorithms and Implementation}
+\label{sec:algos}
+% =============================================================================
+All custom algorithms are implemented in C++17 within a unified codebase sharing identical contiguous row-major \texttt{double} storage (\texttt{n * d} flat \texttt{std::vector<double>}), identical stopping criteria, and identical SIMD distance kernels so that differences reflect algorithmic behavior rather than implementation bias.
+
+\begin{table}[t]
+\centering
+\caption{Theoretical complexity and approximation guarantees of evaluated seeding and refinement methods ($n$: points, $d$: dimension, $k$: clusters, $r$: \texttt{k-means$\parallel$} rounds, $\ell$: oversampling per round, $m \approx r\ell$: candidates, $I$: Lloyd iterations, $t = 2 + \lfloor \ln k \rfloor$: greedy local trials).}
+\label{tab:theory}
+\small
+\begin{tabular}{lllll}
+\toprule
+Method & Time Complexity & Extra Space & Data Passes & Quality Guarantee \\
+\midrule
+\texttt{Random} (Forgy) & $O(k d)$ & $O(k)$ & $0$ (random idx) & Unbounded \\
+\texttt{k-means++} & $O(n k d)$ & $O(n)$ & $k$ (sequential) & $O(\log k)$-approx. \\
+\texttt{Greedy k-means++} & $O(n k d \log k)$ & $O(n)$ & $k \cdot t$ (seq.) & $\tilde{\Theta}(t^3 \log^3 k)$~\cite{grunau2023greedy} \\
+\texttt{k-means$\parallel$} & $O(r n \ell d + m k d)$ & $O(n + m d)$ & $r + 1$ (parallel) & $O(1)$-approx. ($r = O(\log \psi)$) \\
+\midrule
+\texttt{Standard Lloyd} & $O(I n k d)$ & $O(n + kd)$ & $I$ & Local minimum \\
+\texttt{Elkan Lloyd} & $O(I n k d)$ worst; $\ll$ avg. & $O(n k + k^2)$ & $I$ & Exact same as Standard \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Seeding Algorithms}
+Table~\ref{tab:theory} summarizes the theoretical bounds of all competitors.
+
+\begin{itemize}
+  \item \textbf{Uniform Random (\texttt{random}):} Uses Floyd's $O(k)$ sampling-without-replacement algorithm backed by an \texttt{unordered\_set} and 64-bit Mersenne Twister (\texttt{std::mt19937\_64}), copying $k$ distinct points in $O(kd)$ time with zero distance evaluations.
+  \item \textbf{Standard \texttt{k-means++} (\texttt{kmeans++}):} Picks the first center uniformly at random, maintains an $O(n)$ vector \texttt{min\_sq\_dist} of squared distances $D(x_i)^2$ to the nearest chosen center, and for each subsequent center $c \in \{1,\dots,k-1\}$ draws a point proportionally to $D(x_i)^2$ via a linear cumulative scan, then incrementally updates \texttt{min\_sq\_dist} in a single $O(nd)$ pass (total $n(k-1)$ distance evaluations).
+  \item \textbf{Greedy \texttt{k-means++} (\texttt{greedy\_kmeans++}):} Follows \texttt{scikit-learn}'s protocol by drawing $t = 2 + \lfloor \ln k \rfloor$ independent $D^2$-weighted candidate points at each step, evaluating each candidate's resulting total potential over all $n$ points, and committing the candidate with minimum potential.
+  \item \textbf{Scalable \texttt{k-means++} (\texttt{kmeans\_parallel}):} Samples an initial center, then executes $r$ oversampling rounds in which each point $x_i$ is independently added to the candidate pool $C$ with probability $\min(1, \ell \cdot D(x_i)^2 / \phi)$, where $\phi = \sum_i D(x_i)^2$ and $\ell = \alpha k$. Crucially, we incorporate two engineering optimizations: (i) newly sampled candidate coordinates are packed into a contiguous buffer before updating distances to maximize L1/L2 cache locality; and (ii) we maintain an array \texttt{nearest\_cand[i]} incrementally during every distance update, allowing candidate weights $w_j$ to be computed in $O(n)$ time with \emph{zero} extra distance evaluations before reducing $m = |C|$ weighted candidates to $k$ centers via weighted \texttt{k-means++}. Multithreaded execution partitions $[0,n)$ statically across $T$ worker threads with deterministic per-thread RNG seeds derived via XOR-mixing of \texttt{(seed, round, tid)}, guaranteeing bit-for-bit identical output across runs at fixed $T$.
+  \item \textbf{Equal-Time-Budget Multi-Start Random (\texttt{multi\_random\_eq\_time}):} To test whether \texttt{k-means++} could simply be beaten by spending the same wall-clock budget on repeated fast random runs, this baseline executes fresh \texttt{Random + Lloyd} restarts (with deterministic derived seeds) until the elapsed time reaches the median total time of \texttt{k-means++} on that instance, keeping the minimum-SSE clustering found.
+\end{itemize}
+
+\subsection{Refinement Engines and Low-Level Engineering}
+\begin{itemize}
+  \item \textbf{AVX2+FMA Distance Kernel:} Squared Euclidean distance \texttt{sq\_dist(a, b, d)} avoids square roots in Standard Lloyd and all seeders. We implement a 2-way unrolled AVX2+FMA vectorized loop processing 8 doubles per iteration (\texttt{\_mm256\_fmadd\_pd}) with a 4-way unrolled scalar fallback. On \texttt{MNIST-784} ($d=784$), explicit AVX2+FMA vectorization accelerated single-core \texttt{kmeans++ + Lloyd} from $37.9\,$s to $7.67\,$s ($4.95\times$ speedup) and \texttt{UCI-Covertype} ($d=54$, $k=100$) from $20.7\,$s to $5.83\,$s ($3.55\times$ speedup) while preserving bit-identical SSE.
+  \item \textbf{Standard and Elkan Lloyd:} Both engines use a relative Frobenius centroid-shift tolerance $\text{tol} = 10^{-6}$ (\texttt{max\_iter = 300}) and deterministic empty-cluster recovery (relocating any empty cluster to the point with maximum squared distance to its assigned center). Our Elkan engine maintains $n \times k$ lower bounds $l(x,c)$, $n$ upper bounds $u(x)$, and $k \times k$ inter-center distances $d(c_1, c_2)$ with half-minimum thresholds $s(c) = \frac{1}{2}\min_{c' \neq c} d(c, c')$, pruning all distance computations whenever $u(x) \le s(a(x))$ or $u(x) \le \max(l(x,c), \frac{1}{2}d(a(x),c))$.
+  \item \textbf{Portable Multithreading:} Parallel loops use OpenMP (\texttt{\#pragma omp parallel for schedule(static)}) when available and automatically fall back to a zero-dependency static-chunked \texttt{std::thread} backend (\texttt{include/parallel.hpp}) when compiled without \texttt{libgomp}, ensuring reproducible multicore execution across toolchains.
+  \item \textbf{Upstream Bug Diagnosis in \texttt{mlpack 4.8.0}:} While integrating \texttt{mlpack}~\cite{curtin2023mlpack4} as a C++ baseline (\texttt{src/baseline\_mlpack.cpp}), we discovered two defects in \texttt{mlpack/methods/kmeans/kmeans\_plus\_plus\_initialization.hpp}: (1) lines 102--103 divided the typed pointer difference \texttt{elem - distribution.begin()} by \texttt{sizeof(double)}, erroneously shrinking every sampled index by $8\times$ and restricting all sampled centers to the first $12.5\%$ of the dataset; and (2) lines 77--88 recomputed distances to all previously chosen centers in $O(nk^2d)$ instead of incremental $O(nkd)$ updates. We report both the stock library behavior and our corrected \texttt{FixedKMeansPlusPlusInit} policy in Section~\ref{sec:analysis}.
+\end{itemize}
+
+% =============================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+% =============================================================================
+\subparagraph*{Benchmark Instances and Train/Test Split.}
+To avoid overfitting \texttt{k-means$\parallel$} hyperparameters $(r, \ell)$ to evaluation benchmarks, we strictly separate datasets into a \emph{tuning split} and a \emph{held-out evaluation split} (Table~\ref{tab:datasets}). All UCI tabular datasets are z-score standardized per feature; \texttt{MNIST-784}~\cite{lecun1998gradient} pixel intensities are scaled to $[0,1]$. Synthetic datasets are generated with fixed seeds using isotropic Gaussian mixtures: \texttt{Synth-Sep} ($\text{spread}=60, \sigma=1$, 25 balanced clusters), \texttt{Synth-Ovl} ($\text{spread}=8, \sigma=3.5$, 25 overlapping clusters), and \texttt{Synth-Imb} ($\text{spread}=80, \sigma=1$, power-law cluster weights $w_j \propto j^{-1.5}$). Datasets are pre-serialized into compact little-endian binary \texttt{.bin} files and loaded into RAM \emph{before} timers start, completely excluding I/O and parsing from runtime measurements.
+
+\begin{table}[t]
+\centering
+\caption{Benchmark datasets used in tuning, held-out evaluation, scaling, and ablations.}
+\label{tab:datasets}
+\small
+\begin{tabular}{llrrll}
+\toprule
+Dataset & Split & $n$ & $d$ & Tested $k$ & Characteristics \\
+\midrule
+\texttt{Synth-Imb} & Tuning & 30,000 & 16 & 25 & Zipf-imbalanced well-separated Gaussians \\
+\texttt{UCI-PenDigits} & Tuning & 10,992 & 16 & 20 & Pen-based handwritten digit features \\
+\midrule
+\texttt{Synth-Sep} & Held-out & 30,000 & 16 & 10, 25, 50 & 25 well-separated balanced clusters \\
+\texttt{Synth-Ovl} & Held-out & 30,000 & 16 & 10, 25, 50 & 25 heavily overlapping clusters \\
+\texttt{UCI-Shuttle} & Held-out & 58,000 & 9 & 10, 25, 50 & Skewed telemetry with extreme outliers \\
+\texttt{UCI-Letter} & Held-out & 20,000 & 16 & 10, 26, 50 & 26-class character image features \\
+\texttt{UCI-Covertype} & Held-out & 100,000 & 54 & 10, 25, 50, 100 & Large mixed continuous/binary tabular \\
+\texttt{MNIST-784} & Held-out & 70,000 & 784 & 10, 25 & High-dimensional handwritten digits~\cite{lecun1998gradient} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subparagraph*{Baselines and Verification.}
+In addition to our five C++ seeding competitors, we benchmark against \texttt{scikit-learn 1.10.0}~\cite{pedregosa2011scikit} (\texttt{sklearn\_kpp\_lloyd} and \texttt{sklearn\_kpp\_elkan}, compiled Cython/C++ with OpenBLAS GEMM, restricted to 1 thread via \texttt{threadpoolctl} for fair single-core comparison), and document our separate \texttt{mlpack 4.8.0}~\cite{curtin2023mlpack4} bug case study. Before any timing, all implementations passed seven automated C++ unit and statistical tests (\texttt{tests/test\_correctness.cpp}): (1) exact analytical 1-cluster optimum across all four seeders; (2) all-duplicate zero-potential edge case; (3) statistical verification of \texttt{k-means++} $D(x)^2$ sampling over 30,000 trials (empirical $p = 0.9038$ vs.\ exact $0.9000$); (4) exact SSE equivalence between Standard and Elkan Lloyd ($<10^{-12}$ relative difference while reducing distance evaluations from $450{,}000$ to $71{,}398$); (5) imbalanced-cluster quality sanity check; (6) bit-for-bit determinism including 4-thread \texttt{k-means$\parallel$}; and (7) binary I/O round-trip. Furthermore, \texttt{scripts/verify\_vs\_sklearn.py} confirmed that both C++ Lloyd and Elkan match \texttt{scikit-learn} on identical initial centers to relative SSE error $3.79 \times 10^{-12}$.
+
+\subparagraph*{Hardware, Compilation, and Timing Methodology.}
+All primary benchmarks were executed on a single dedicated workstation (Machine A): Intel Core i7-10850H @ 2.70\,GHz (6 physical cores / 12 hardware threads, 1.5\,MiB L2, 12\,MiB L3 cache), 32\,GiB RAM, Windows 10/11 x64, compiled with TDM-GCC \texttt{g++ 10.3.0} using \texttt{-std=c++17 -O3 -march=native -DNDEBUG -pthread}. The supplementary \texttt{mlpack 4.8.0} bug case study was measured on Machine B (AMD Ryzen 6-core / 12-thread, MSYS2 UCRT64 \texttt{g++} \texttt{-O3 -march=native -fopenmp}). Every configuration performed 1 untimed warm-up run followed by 5 repeated runs with fixed seeds (\texttt{42..46}). We report medians and interquartile ranges (IQR) of final SSE, seeding time, Lloyd time, total wall-clock time (\texttt{std::chrono::steady\_clock}), iteration count, distance evaluations, and peak resident memory. Statistical significance is evaluated via two-sided paired Wilcoxon signed-rank tests~\cite{wilcoxon1945individual} both across held-out instances (medians per \texttt{(dataset, k)}) and across paired \texttt{(dataset, k, seed)} runs, complemented by Dolan--Mor\'e performance profiles~\cite{dolan2002benchmarking}.
+
+% =============================================================================
+\section{Experimental Results}
+\label{sec:results}
+% =============================================================================
+
+\subsection{Hyperparameter Tuning on the Training Split}
+\label{sec:res-tuning}
+Table~\ref{tab:tuning} reports the $3 \times 3$ grid search for \texttt{k-means$\parallel$} over rounds $r \in \{2, 5, 8\}$ and oversampling factors $\ell/k \in \{0.5, 1.0, 2.0\}$ on the dedicated training split (\texttt{Synth-Imb} $k{=}25$ and \texttt{UCI-PenDigits} $k{=}20$, 6 threads). The configuration $(r{=}5, \ell{=}2.0k)$ achieves the best mean relative SSE ($1.0000$) in $36.20\,$ms, reproducing the classic practical recommendation of Bahmani et al.~\cite{bahmani2012scalable}. Under-sampling with $(r{=}2, \ell{=}0.5k)$ degrades mean relative SSE by $33.54\times$ and inflates total runtime $7.5\times$ ($270.94\,$ms) because small imbalanced clusters are missed and Lloyd's refinement thrashes. Interestingly, overly aggressive oversampling at $r{=}8, \ell \in \{1.0k, 2.0k\}$ also increases mean relative SSE ($3.22\times$--$3.89\times$) as redundant high-weight candidates increase variance in the weighted \texttt{k-means++} reduction step. We freeze $(r{=}5, \ell{=}2.0k)$ for all held-out, scaling, and ablation experiments.
+
+\input{\tabdir/tuning_table.tex}
+
+\subsection{Main Comparison Across Held-Out Benchmarks}
+\label{sec:res-main}
+Table~\ref{tab:main-results} presents representative held-out results across all six evaluation datasets (the complete 18-instance table appears in Appendix~\ref{app:full-table}), Table~\ref{tab:wilcoxon} summarizes paired Wilcoxon signed-rank tests against \texttt{k-means++}, Figure~\ref{fig:breakdown} decomposes total runtime into seeding versus Lloyd refinement, and Figure~\ref{fig:profiles} displays Dolan--Mor\'e performance profiles across all 18 \texttt{(dataset, k)} instances.
+
+\input{\tabdir/main_table_compact.tex}
+\input{\tabdir/wilcoxon_table.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{time_breakdown.pdf}
+  \caption{Median runtime breakdown into seeding (solid) and Lloyd refinement (hatched) at the largest $k$ per held-out dataset (log scale). On real high-dimensional and large-scale benchmarks, Lloyd iterations dominate total wall-clock time.}
+  \label{fig:breakdown}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{performance_profiles.pdf}
+  \caption{Dolan--Mor\'e performance profiles across all 18 held-out \texttt{(dataset, k)} instances for final SSE (left) and total wall-clock runtime (right). Higher curves indicate solving more instances within factor $\tau$ of the best competitor.}
+  \label{fig:profiles}
+\end{figure}
+
+Four quantitative findings stand out:
+\begin{enumerate}
+  \item \textbf{\texttt{k-means++} significantly outperforms \texttt{Random} in solution quality at zero median runtime penalty:} Across all 18 held-out instances, \texttt{Random} yields statistically significantly worse SSE than \texttt{k-means++} (instance-level Wilcoxon $p = 0.0047$; seed-paired $p = 8.63 \times 10^{-8}$ over 90 runs). On structured or skewed benchmarks the gap is dramatic: \texttt{Random} incurs $141.3\times$ higher SSE on \texttt{Synth-Sep} ($k{=}25$), $21.9\times$ on \texttt{Synth-Sep} ($k{=}50$), $3.57\times$ on \texttt{UCI-Shuttle} ($k{=}50$), and $1.84\times$ on \texttt{UCI-Covertype} ($k{=}100$). In total runtime, \texttt{Random} shows \emph{no} statistically significant speedup over \texttt{k-means++} across the suite (median ratio $0.977$, $p = 0.966$); on \texttt{Synth-Sep} ($k{=}25$), \texttt{UCI-Shuttle} ($k{=}50$), and \texttt{UCI-Covertype} ($k{=}100$), \texttt{k-means++} actually finishes $10.0\times$, $1.58\times$, and $1.47\times$ \emph{faster} than \texttt{Random} because careful seeding sharply reduces Lloyd iterations ($2$ vs.\ $39$, $25$ vs.\ $35$, and $56$ vs.\ $75$).
+  \item \textbf{Equal-time multi-start \texttt{Random} fails to close the gap:} Giving \texttt{Random} repeated restarts up to \texttt{k-means++}'s median runtime (\texttt{multi\_random\_eq\_time}) still leaves SSE significantly worse than \texttt{k-means++} ($p = 0.0047$ across instances; $p = 4.45 \times 10^{-6}$ across seeds), while consuming $1.66\times$ more wall-clock time ($p = 7.6 \times 10^{-6}$) because any restart launched before budget expiry runs to convergence. On \texttt{UCI-Shuttle} ($k{=}50$) and \texttt{UCI-Covertype} ($k{=}100$), multi-start \texttt{Random} still suffers $3.46\times$ and $1.84\times$ higher SSE than a single \texttt{k-means++} run.
+  \item \textbf{\texttt{Greedy k-means++} edges out \texttt{k-means++} in SSE at modest cost:} Despite Grunau et al.'s~\cite{grunau2023greedy} worse theoretical worst-case bound, \texttt{Greedy k-means++} improves SSE over standard \texttt{k-means++} across 90 paired seeds ($p = 1.67 \times 10^{-5}$, median ratio $0.994$), achieving the lowest SSE on \texttt{UCI-Shuttle} ($k{=}50$: $16{,}213$ vs.\ $18{,}683$), \texttt{UCI-Covertype} ($k{=}50, 100$: $7.84\times 10^5$ vs.\ $9.27\times 10^5$ and $4.79\times 10^5$ vs.\ $5.00\times 10^5$), and \texttt{MNIST-784} ($k{=}25$: $2.377\times 10^6$), with only a $9\%$ median total-time increase ($p = 0.081$, non-significant).
+  \item \textbf{Single-core \texttt{k-means$\parallel$} pays an oversampling penalty that 6 threads erase:} On 1 thread, \texttt{k-means$\parallel$} matches \texttt{k-means++} in SSE ($1.000\times$, $p = 0.943$) but is $1.22\times$--$1.31\times$ slower overall ($p = 0.0175$ across seeds) due to evaluating $m \approx 10k$ oversampled candidates. Enabling 6 threads eliminates this gap ($1.08\times$, $p = 0.369$) and beats single-core \texttt{k-means++} on large instances such as \texttt{UCI-Covertype} ($k{=}100$: $5.34\,$s vs.\ $5.72\,$s) and \texttt{MNIST-784} ($k{=}25$: $39.42\,$s vs.\ $41.27\,$s). Meanwhile, our AVX2+FMA C++17 \texttt{k-means++} is competitive with or faster than single-threaded \texttt{scikit-learn} across the 18 instances (median time ratio $1.05\times$ for \texttt{sklearn Lloyd} and $1.46\times$ for \texttt{sklearn Elkan}).
+\end{enumerate}
+
+\subsection{Scaling with $n$ and $k$}
+\label{sec:res-scaling}
+Figure~\ref{fig:scaling} plots median seeding time and total runtime on log--log axes against $n \in [2\text{K}, 200\text{K}]$ (fixed $d{=}16, k{=}30$) and $k \in [10, 400]$ (fixed $n{=}30\text{K}, d{=}16$) on \texttt{Synth-Imb}, overlaid with theoretical $O(n)$ and $O(k)$ slopes.
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{scaling_n_loglog.pdf}
+    \caption{Scaling with dataset size $n \in \{2\text{K}, \dots, 200\text{K}\}$ (fixed $d{=}16, k{=}30$).}
+  \end{subfigure}
+  \vspace{0.5em}
+  \begin{subfigure}{\linewidth}
+    \includegraphics[width=\linewidth]{scaling_k_loglog.pdf}
+    \caption{Scaling with cluster count $k \in \{10, \dots, 400\}$ (fixed $n{=}30\text{K}, d{=}16$).}
+  \end{subfigure}
+  \caption{Log--log scaling of seeding time (left panels) and total runtime (right panels) against $n$ and $k$ on imbalanced Gaussians, compared with theoretical linear slopes (dashed).}
+  \label{fig:scaling}
+\end{figure}
+
+In the $n$-sweep ($n = 2\text{K} \to 200\text{K}$, a $100\times$ increase), \texttt{k-means++} seeding grows $219\times$ ($0.30\,$ms $\to 64.9\,$ms), exhibiting slightly superlinear growth once the dataset ($200\text{K} \times 16 \times 8\,$B $= 25.6\,$MiB) exceeds the CPU's $12\,$MiB L3 cache and shifts from cache-resident to DRAM-bandwidth-bound. Yet in \emph{total time} at $n = 200\text{K}$, \texttt{k-means++} finishes in $2.11\,$s versus $7.78\,$s for \texttt{Random} ($3.69\times$ faster) with $49.9\times$ lower SSE ($1.47\times 10^7$ vs.\ $7.31\times 10^8$). In the $k$-sweep ($k = 10 \to 400$, a $40\times$ increase), \texttt{k-means++} seeding grows $55.5\times$ ($1.70\,$ms $\to 94.4\,$ms, remaining just $1.09\%$ of its $8.65\,$s total time), while \texttt{Greedy k-means++} grows $51.2\times$ ($9.33\,$ms $\to 477.3\,$ms) yet achieves $2.11\times$ lower SSE than \texttt{k-means++} ($5.45\times 10^5$ vs.\ $1.15\times 10^6$, $67\times$ better than \texttt{Random}) and $21\%$ faster total time ($6.81\,$s vs.\ $8.65\,$s). At $k{=}400$, 6-thread \texttt{k-means$\parallel$} accelerates seeding $2.76\times$ over 1-thread \texttt{k-means$\parallel$} ($443.0\,$ms $\to 160.4\,$ms).
+
+\subsection{Ablation Studies}
+\label{sec:res-ablation}
+We isolate two architectural components on \texttt{UCI-Shuttle}: triangle-inequality pruning in Lloyd's engine ($k{=}50$, 1 thread) and multicore thread scaling for seeding ($k{=}100$, $T \in \{1,2,4,6\}$). Results appear in Table~\ref{tab:ablation-lloyd} and Figure~\ref{fig:ablations}.
+
+\input{\tabdir/ablation_lloyd_table.tex}
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}{0.51\linewidth}
+    \includegraphics[width=\linewidth]{ablation_lloyd.pdf}
+    \caption{Standard vs.\ Elkan Lloyd ($k{=}50$, 1 thread).}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.47\linewidth}
+    \includegraphics[width=\linewidth]{ablation_threads.pdf}
+    \caption{Multicore seeding speedup ($k{=}100$).}
+  \end{subfigure}
+  \caption{Ablations isolating (a) refinement acceleration via Elkan's triangle inequality and (b) parallel scalability of sequential \texttt{k-means++} vs.\ bulk-round \texttt{k-means$\parallel$}.}
+  \label{fig:ablations}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Elkan vs.\ Standard Lloyd (Table~\ref{tab:ablation-lloyd}):} Replacing Standard Lloyd with Elkan preserves identical SSE and iteration counts while slashing total distance evaluations by $20.5\times$ for \texttt{k-means++} ($75.3\text{M} \to 3.68\text{M}$), $4.64\times$ for \texttt{Greedy k-means++}, and $67.2\times$ for \texttt{Random}. As Lloyd's time shrinks, seeding's fraction of total runtime rises from $4.7\%$ to $8.5\%$ for \texttt{k-means++} and from $26.3\%$ to $36.9\%$ for \texttt{Greedy k-means++}. Crucially, even under Elkan acceleration, \texttt{k-means++} ($243.4\,$ms, SSE $18{,}683$) still beats \texttt{Random} ($362.8\,$ms, SSE $66{,}612$) in \emph{both} runtime ($1.49\times$ faster) and clustering cost ($3.57\times$ better).
+  \item \textbf{Multicore Thread Scaling (Figure~\ref{fig:ablations}b):} At $k{=}100$ on \texttt{UCI-Shuttle}, \texttt{k-means$\parallel$} seeding speeds up monotonically from $237.6\,$ms (1T) to $137.5\,$ms (2T), $79.7\,$ms (4T), and $78.0\,$ms (6T)---a $3.05\times$ speedup. In stark contrast, parallelizing \texttt{k-means++}'s inner loops \emph{degrades} seeding time from $43.4\,$ms (1T) to $76.7\,$ms (6T, $0.57\times$ slowdown) because launching and joining threads across $k{=}100$ sequential barriers over a $4.0\,$MiB L3-resident array incurs more synchronization overhead than the $0.4\,$ms of per-pass arithmetic.
+\end{itemize}
+
+% =============================================================================
+\section{Analysis and Discussion}
+\label{sec:analysis}
+% =============================================================================
+
+\subsection{Why Each Algorithm Wins or Fails: Three Concrete Cases}
+Grouping our six held-out benchmarks by geometric structure clarifies exactly when careful seeding pays off:
+
+\subparagraph*{Case 1: Separated and Skewed Clusters (\texttt{Synth-Sep} $k{=}25$, \texttt{UCI-Shuttle} $k{=}50$, \texttt{UCI-Covertype} $k{=}100$) --- Decisive \texttt{k-means++} Victory.}
+When clusters are well separated or heavily skewed in density (e.g., \texttt{UCI-Shuttle} telemetry contains rare anomalous regimes, and \texttt{Synth-Sep} has 25 distinct blobs at spread $60$), uniform \texttt{Random} inevitably oversamples dense clusters and leaves small or distant clusters uncovered. Lloyd's algorithm cannot easily move a trapped center across empty space, stranding \texttt{Random} at $141.3\times$ higher SSE on \texttt{Synth-Sep} ($k{=}25$), $3.57\times$ on \texttt{UCI-Shuttle} ($k{=}50$), and $1.84\times$ on \texttt{UCI-Covertype} ($k{=}100$). Worse, the poor initial partition triggers lengthy center migration ($39$ vs.\ $2$ iterations on \texttt{Synth-Sep}; $75$ vs.\ $56$ on \texttt{Covertype}), causing \texttt{Random} to lose in \emph{total wall-clock time} as well. Because $D^2$-sampling places roughly one center per separated mode with high probability, \texttt{k-means++} converges in just 2 iterations on \texttt{Synth-Sep} ($9.89\,$ms vs.\ $98.9\,$ms for \texttt{Random}).
+
+\subparagraph*{Case 2: Overlapping and Balanced Dense Clouds (\texttt{Synth-Ovl} $k{=}25$, \texttt{MNIST-784} $k{=}10, 25$) --- Where \texttt{k-means++} Does Not Win on Time.}
+When clusters overlap substantially and have roughly balanced populations---as in \texttt{Synth-Ovl} ($\sigma=3.5$, spread $8$) and \texttt{MNIST-784} (10 balanced digit classes of $\sim 7{,}000$ images each in 784-D pixel space)---almost any random sample places centers near the dense core, and the objective landscape has many nearly equivalent local minima. On \texttt{Synth-Ovl} ($k{=}25$), \texttt{Random} actually edges out \texttt{k-means++} in both SSE ($6.009\times 10^6$ vs.\ $6.113\times 10^6$) and total time ($84.5\,$ms vs.\ $135.9\,$ms, $1.61\times$ faster). On \texttt{MNIST-784} ($k{=}10, 25$), \texttt{Random} trails \texttt{k-means++} by only $0.52\%$ and $0.07\%$ SSE while finishing $1.49\times$ and $1.27\times$ faster ($7.10\,$s vs.\ $10.61\,$s at $k{=}10$; $32.56\,$s vs.\ $41.27\,$s at $k{=}25$). Here, paying for $k$ sequential scans over a $418.7\,$MiB DRAM-resident matrix yields negligible SSE return.
+
+\subparagraph*{Case 3: High-Dimensional Hardware Effects and \texttt{k-means$\parallel$} Crossover (\texttt{MNIST-784} $k{=}25$ vs.\ \texttt{UCI-Covertype} $k{=}100$).}
+Two hardware phenomena explain the remaining performance gaps. First, on \texttt{MNIST-784} ($k{=}25$, $d{=}784$), single-threaded \texttt{scikit-learn} (\texttt{sklearn\_kpp\_lloyd} $14.9\,$s, \texttt{sklearn\_kpp\_elkan} $9.19\,$s) outperforms our AVX2 C++ Standard Lloyd ($41.3\,$s), even though our C++ implementation beat \texttt{sklearn\_kpp\_lloyd} at $k{=}10$ ($8.55\,$s for \texttt{Greedy k-means++} vs.\ $14.9\,$s). The reason is memory arithmetic intensity: as $k$ grows at large $d$, \texttt{scikit-learn} batches all $n \times k$ distances via $\|x - c\|^2 = \|x\|^2 + \|c\|^2 - 2x^\top c$ using OpenBLAS Level-3 \texttt{DGEMM}, achieving high L1/L2 register reuse across multiple centers simultaneously, whereas point-by-point loops stream the $418.7\,$MiB dataset from DRAM repeatedly. Second, \texttt{k-means$\parallel$} (6T) becomes faster than \texttt{k-means++} only when $n \cdot k \cdot d$ is large enough to amortize oversampling and candidate re-clustering: on \texttt{UCI-Covertype} ($k{=}100$) and \texttt{MNIST-784} ($k{=}25$), 6-thread \texttt{k-means$\parallel$} cuts seeding time by $3.19\times$ and $3.16\times$ over 1-thread \texttt{k-means$\parallel$}, outperforming \texttt{k-means++} in total runtime ($5.34\,$s vs.\ $5.72\,$s and $39.42\,$s vs.\ $41.27\,$s).
+
+\subsection{Theory--Practice Gap and Upstream Library Case Study (\texttt{mlpack 4.8.0})}
+Our experiments reveal three distinct theory--practice divergences:
+\begin{enumerate}
+  \item \textbf{Greedy \texttt{k-means++} vs.\ worst-case theory:} Grunau et al.~\cite{grunau2023greedy} proved that greedy candidate selection degrades worst-case approximation from $O(\log k)$ to $\tilde{\Theta}(t^3 \log^3 k)$, yet across 90 real and synthetic runs it achieved statistically significantly \emph{better} SSE than standard \texttt{k-means++} ($p = 1.67 \times 10^{-5}$) and a $2.11\times$ SSE advantage at $k{=}400$.
+  \item \textbf{Synchronization vs.\ asymptotic pass count:} Although \texttt{k-means++} has $O(nkd)$ work (lower than \texttt{k-means$\parallel$}'s $O(rn\ell d + mkd)$), its $k$ sequential barriers prevent multicore speedup on cache-resident data ($0.57\times$ on 6 threads), whereas \texttt{k-means$\parallel$}'s $r{=}5$ bulk rounds scale cleanly ($3.05\times$).
+  \item \textbf{Case Study --- Two Upstream Bugs in \texttt{mlpack 4.8.0}:} During baseline integration on Machine B (AMD Ryzen 6C/12T, MSYS2 UCRT64), stock \texttt{mlpack 4.8.0} \texttt{KMeansPlusPlusInitialization} produced dramatically worse SSE and slower runtime than our C++ \texttt{k-means++} across 30 paired runs (Wilcoxon $p = 0.0017$ on SSE, $p = 4.4 \times 10^{-5}$ on time): on \texttt{Synth-Sep} ($k{=}25$), stock \texttt{mlpack\_kpp\_lloyd} gave median SSE $9.09 \times 10^7$ in $306.8\,$ms versus $4.79 \times 10^5$ in $17.4\,$ms for our \texttt{k-means++}---\textbf{$190\times$ worse SSE} (even worse than \texttt{Random}'s $6.77 \times 10^7$) and \textbf{$17.6\times$ slower}; on \texttt{UCI-Shuttle} ($k{=}25$), stock \texttt{mlpack\_kpp\_lloyd} gave SSE $1.149 \times 10^5$ ($2.44\times$ worse than our $4.710 \times 10^4$, matching \texttt{Random}'s $1.188 \times 10^5$). Source inspection revealed two upstream bugs in \texttt{kmeans\_plus\_plus\_initialization.hpp}: (i) dividing the typed pointer difference \texttt{(elem - distribution.begin())} by \texttt{sizeof(double)} (8), restricting all sampled centers to the first $12.5\%$ of points; and (ii) recomputing distances to all previous centers in $O(nk^2d)$ instead of incremental $O(nkd)$ updates. Our corrected \texttt{FixedKMeansPlusPlusInit} policy (\texttt{src/baseline\_mlpack.cpp}) resolves both defects and underscores the necessity of verifying external library baselines before trusting published or black-box numbers.
+\end{enumerate}
+
+% =============================================================================
+\section{Conclusion and Limitations}
+\label{sec:conclusion}
+% =============================================================================
+\subparagraph*{Answer to the Research Question.}
+Yes: across real-world and structured datasets (\texttt{UCI-Shuttle}, \texttt{UCI-Covertype}, \texttt{UCI-Letter}, and separated/imbalanced Gaussians), \textbf{\texttt{k-means++} is clearly worth its seeding cost}. It delivers statistically significant SSE reductions over both single-start \texttt{Random} ($p{=}0.0047$) and equal-time multi-start \texttt{Random} ($p{=}0.0047$) while requiring fewer Lloyd iterations, resulting in zero median runtime penalty overall ($p{=}0.966$) and up to $10\times$ faster total runtime on separated clusters and $1.47$--$1.58\times$ faster runtime on skewed UCI datasets. Moreover, \texttt{Greedy k-means++} further improves SSE ($p{=}1.67\times 10^{-5}$) at modest runtime cost, while tuned multithreaded \texttt{k-means$\parallel$} ($r{=}5, \ell{=}2k$) becomes the preferred choice when $n$ and $k$ are large on multicore hardware. The only regime where \texttt{k-means++}'s seeding overhead is not paid back in total runtime is heavily overlapping or dense balanced data (\texttt{Synth-Ovl}, \texttt{MNIST-784}), where \texttt{Random} matches SSE within $0.5\%$ and finishes $1.27$--$1.61\times$ faster.
+
+\subparagraph*{Limitations.}
+Our study has four explicit limitations: (1) all experiments ran on shared-memory x86-64 CPUs rather than GPUs or distributed clusters (where \texttt{k-means$\parallel$}'s $r$-round communication advantage is even larger); (2) we evaluated dense Euclidean squared distance only, excluding sparse TF-IDF vectors and cosine/Manhattan metrics; (3) we focused on exact Lloyd and Elkan refinement rather than approximate mini-batch $k$-means or MCMC seeders such as \texttt{AFK-MC$^2$}~\cite{bachem2016fast}; and (4) hardware performance-counter measurements of L3 cache misses (\texttt{perf}) were unavailable on Windows, so cache effects were inferred from working-set sizes relative to the $12\,$MiB L3 cache and log--log slope bends.
+
+\subparagraph*{Author Contributions.}
+All six members of Team Eigens contributed to experimental design, manuscript writing, and presentation preparation. Specific technical ownership was split as follows: \textbf{Abdelrahman Sherif Ali} designed the C++17 architecture, AVX2+FMA distance kernel, and \texttt{mlpack 4.8.0} bug diagnosis and fix; \textbf{Omar Abdelaziz Salem} implemented \texttt{k-means++}, \texttt{Greedy k-means++}, and \texttt{k-means$\parallel$} (incremental weight tracking and multithreading); \textbf{Alaa Elsayed Gabr} implemented \texttt{Random}, Standard and Elkan Lloyd's engines, the equal-time multi-start Random baseline, and the C++ correctness suite; \textbf{Alaa Basem AboElFadl} built the UCI/MNIST/synthetic dataset pipeline, \texttt{scikit-learn} cross-validation harness, and hyperparameter tuning runs; \textbf{Tasneem El-Metwaly El-Emam} implemented the statistical analysis pipeline (paired Wilcoxon signed-rank tests, Dolan--Mor\'e performance profiles, and ablation tables); and \textbf{Rawan Abdelaleem Abdelhamid} led the log--log scaling analysis, LaTeX table/figure generation, and case-study synthesis.
+
+\subparagraph*{AI Usage Statement.}
+AI coding and writing assistants were used during development for C++ debugging, SIMD vectorization review, plotting script boilerplate, and English editing of the manuscript. All algorithms were verified by our automated correctness tests and \texttt{scikit-learn} cross-checks, every reported measurement comes strictly from experiments executed on our hardware, and every cited reference was independently verified.
+
+\bibliography{references}
+
+\appendix
+\section{Complete Per-Instance Benchmark Table}
+\label{app:full-table}
+\input{\tabdir/main_table.tex}
+
+\end{document}

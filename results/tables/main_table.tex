@@ -1,0 +1,173 @@
+\begin{table}[t]
+\centering
+\caption{Complete experimental results across all held-out datasets and $k$ values (medians over repeated seeds; best SSE and total time per instance in \textbf{bold}; Wilcoxon significance vs.\ \texttt{k-means++}: $^{*}p<0.05$, $^{**}p<0.01$, $^{***}p<0.001$; ``--'' indicates metric not exposed by external library).}
+\label{tab:full-results}
+\scriptsize
+\begin{tabular}{lrlrrrrr}
+\toprule
+Dataset & $k$ & Algorithm & Final SSE (IQR) & Total ms & Seed ms & Iters & Dist. Evals \\
+\midrule
+MNIST-784 & 10 & Random (Forgy) & 2.759e+06 & \textbf{7102.8} & 0.0 & 61.0 & 42.70M \\
+ &  & Multi-Random (Eq.T) & 2.745e+06 & 18629.1 & 0.0 & 149.0 & 104.30M \\
+ &  & k-means++ & \textbf{2.745e+06} & 10611.5 & 218.1 & 78.0 & 55.23M \\
+ &  & Greedy k-means++ & 2.745e+06 & 8552.4 & 847.6 & 66.0 & 48.79M \\
+ &  & k-means$\parallel$ (1T) & 2.745e+06 & 17105.0 & 933.3 & 106.0 & 80.36M \\
+ &  & k-means$\parallel$ (6T) & 2.753e+06 & 12721.6 & 333.2 & 102.0 & 78.19M \\
+ &  & sklearn (Lloyd) & 2.749e+06 & 14902.2 & -- & 131.0 & -- \\
+ &  & sklearn (Elkan) & 2.749e+06 & 8289.2 & -- & 131.0 & -- \\
+\midrule
+MNIST-784 & 25 & Random (Forgy) & 2.380e+06 & 32559.8 & 0.0 & 92.0 & 161.00M \\
+ &  & Multi-Random (Eq.T) & 2.380e+06 & 64378.2 & 0.1 & 228.0 & 399.00M \\
+ &  & k-means++ & 2.379e+06 & 41271.8 & 1043.2 & 102.0 & 180.18M \\
+ &  & Greedy k-means++ & \textbf{2.377e+06} & 47386.3 & 5529.9 & 107.0 & 195.72M \\
+ &  & k-means$\parallel$ (1T) & 2.383e+06 & 56363.3 & 3755.4 & 130.0 & 244.94M \\
+ &  & k-means$\parallel$ (6T) & 2.380e+06 & 39417.3 & 1189.8 & 105.0 & 201.12M \\
+ &  & sklearn (Lloyd) & 2.380e+06 & 14873.1 & -- & 87.0 & -- \\
+ &  & sklearn (Elkan) & 2.380e+06 & \textbf{9186.7} & -- & 87.0 & -- \\
+\midrule
+Synth-Ovl & 10 & Random (Forgy) & 9.433e+06 & \textbf{49.8} & 0.0 & 35.0 & 10.50M \\
+ &  & Multi-Random (Eq.T) & 9.433e+06 & 81.4 & 0.0 & 77.0 & 23.10M \\
+ &  & k-means++ & 9.415e+06 & 56.2 & 2.4 & 40.0 & 12.27M \\
+ &  & Greedy k-means++ & 9.508e+06 & 62.9 & 7.2 & 50.0 & 16.11M \\
+ &  & k-means$\parallel$ (1T) & \textbf{9.348e+06} & 102.7 & 11.7 & 78.0 & 27.03M \\
+ &  & k-means$\parallel$ (6T) & 9.407e+06 & 50.7 & 15.7 & 26.0 & 11.10M \\
+ &  & sklearn (Lloyd) & 9.475e+06 & 108.6 & -- & 47.0 & -- \\
+ &  & sklearn (Elkan) & 9.475e+06 & 152.5 & -- & 47.0 & -- \\
+\midrule
+Synth-Ovl & 25 & Random (Forgy) & \textbf{6.009e+06} & \textbf{84.5} & 0.0 & 35.0 & 26.25M \\
+ &  & Multi-Random (Eq.T) & \textbf{6.009e+06} & 260.6 & 0.0 & 82.0 & 61.50M \\
+ &  & k-means++ & 6.113e+06 & 135.9 & 4.5 & 48.0 & 36.72M \\
+ &  & Greedy k-means++ & 6.156e+06 & 143.5 & 21.4 & 43.0 & 35.88M \\
+ &  & k-means$\parallel$ (1T) & 6.139e+06 & 153.4 & 26.5 & 41.0 & 39.43M \\
+ &  & k-means$\parallel$ (6T) & 6.278e+06 & 173.6 & 23.1 & 47.0 & 43.12M \\
+ &  & sklearn (Lloyd) & 6.214e+06 & 142.8 & -- & 33.0 & -- \\
+ &  & sklearn (Elkan) & 6.214e+06 & 235.3 & -- & 33.0 & -- \\
+\midrule
+Synth-Ovl & 50 & Random (Forgy) & 5.617e+06 & \textbf{317.1} & 0.0 & 62.0 & 93.00M \\
+ &  & Multi-Random (Eq.T) & 5.617e+06 & 516.1 & 0.0 & 103.0 & 154.50M \\
+ &  & k-means++ & 5.608e+06 & 327.7 & 8.2 & 69.0 & 104.97M \\
+ &  & Greedy k-means++ & 5.609e+06 & 485.4 & 39.8 & 89.0 & 140.88M \\
+ &  & k-means$\parallel$ (1T) & 5.620e+06 & 383.0 & 50.0 & 66.0 & 113.63M \\
+ &  & k-means$\parallel$ (6T) & 5.615e+06 & 327.8 & 33.0 & 62.0 & 108.11M \\
+ &  & sklearn (Lloyd) & \textbf{5.606e+06} & 343.6 & -- & 63.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{5.606e+06} & 683.2 & -- & 63.0 & -- \\
+\midrule
+Synth-Sep & 10 & Random (Forgy) & 2.513e+08 & \textbf{4.0} & 0.0 & 3.0 & 0.90M \\
+ &  & Multi-Random (Eq.T) & 2.513e+08 & 10.3 & 0.0 & 9.0 & 2.70M \\
+ &  & k-means++ & 2.406e+08 & 5.2 & 2.1 & 3.0 & 1.17M \\
+ &  & Greedy k-means++ & \textbf{2.251e+08} & 10.4 & 7.1 & 3.0 & 2.01M \\
+ &  & k-means$\parallel$ (1T) & 2.351e+08 & 14.9 & 11.3 & 3.0 & 3.60M \\
+ &  & k-means$\parallel$ (6T) & 2.271e+08 & 19.5 & 14.5 & 3.0 & 4.02M \\
+ &  & sklearn (Lloyd) & 2.293e+08 & 24.6 & -- & 3.0 & -- \\
+ &  & sklearn (Elkan) & 2.293e+08 & 28.4 & -- & 3.0 & -- \\
+\midrule
+Synth-Sep & 25 & Random (Forgy) & 6.771e+07 & 98.9 & 0.0 & 39.0 & 29.25M \\
+ &  & Multi-Random (Eq.T) & 6.771e+07 & 94.0 & 0.0 & 39.0 & 29.25M \\
+ &  & k-means++ & \textbf{4.791e+05} & \textbf{9.9} & 4.4 & 2.0 & 2.22M \\
+ &  & Greedy k-means++ & \textbf{4.791e+05} & 42.3 & 33.9 & 2.0 & 5.13M \\
+ &  & k-means$\parallel$ (1T) & \textbf{4.791e+05} & 29.6 & 24.5 & 2.0 & 8.32M \\
+ &  & k-means$\parallel$ (6T) & \textbf{4.791e+05} & 31.1 & 24.0 & 2.0 & 9.07M \\
+ &  & sklearn (Lloyd) & \textbf{4.791e+05} & 37.9 & -- & 2.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{4.791e+05} & 42.8 & -- & 2.0 & -- \\
+\midrule
+Synth-Sep & 50 & Random (Forgy) & 1.005e+07 & 254.0 & 0.0 & 53.0 & 79.50M \\
+ &  & Multi-Random (Eq.T) & 9.167e+06 & 556.0 & 0.0 & 111.0 & 166.50M \\
+ &  & k-means++ & 4.589e+05 & 338.0 & 7.7 & 62.0 & 94.47M \\
+ &  & Greedy k-means++ & \textbf{4.581e+05} & 360.3 & 40.6 & 61.0 & 98.88M \\
+ &  & k-means$\parallel$ (1T) & 4.584e+05 & 397.3 & 46.6 & 70.0 & 119.75M \\
+ &  & k-means$\parallel$ (6T) & 4.594e+05 & 402.6 & 30.1 & 75.0 & 127.01M \\
+ &  & sklearn (Lloyd) & 4.582e+05 & \textbf{227.8} & -- & 41.0 & -- \\
+ &  & sklearn (Elkan) & 4.582e+05 & 371.6 & -- & 41.0 & -- \\
+\midrule
+UCI-Covertype & 10 & Random (Forgy) & 4.039e+06 & 364.6 & 0.0 & 24.0 & 24.00M \\
+ &  & Multi-Random (Eq.T) & 4.039e+06 & 722.6 & 0.0 & 49.0 & 49.00M \\
+ &  & k-means++ & 4.112e+06 & 525.7 & 24.1 & 33.0 & 33.90M \\
+ &  & Greedy k-means++ & 4.010e+06 & 467.4 & 93.4 & 24.0 & 27.70M \\
+ &  & k-means$\parallel$ (1T) & 4.076e+06 & 460.2 & 98.9 & 24.0 & 33.50M \\
+ &  & k-means$\parallel$ (6T) & 4.025e+06 & \textbf{291.5} & 50.4 & 14.0 & 23.50M \\
+ &  & sklearn (Lloyd) & \textbf{4.004e+06} & 588.3 & -- & 28.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{4.004e+06} & 612.7 & -- & 28.0 & -- \\
+\midrule
+UCI-Covertype & 25 & Random (Forgy) & 2.888e+06 & 778.5 & 0.0 & 29.0 & 72.50M \\
+ &  & Multi-Random (Eq.T) & 2.888e+06 & 948.5 & 0.0 & 29.0 & 72.50M \\
+ &  & k-means++ & 2.519e+06 & \textbf{513.1} & 61.7 & 18.0 & 47.40M \\
+ &  & Greedy k-means++ & \textbf{2.390e+06} & 828.5 & 307.0 & 14.0 & 47.10M \\
+ &  & k-means$\parallel$ (1T) & 2.529e+06 & 721.1 & 218.9 & 18.0 & 70.61M \\
+ &  & k-means$\parallel$ (6T) & 2.607e+06 & 810.2 & 116.8 & 20.0 & 75.61M \\
+ &  & sklearn (Lloyd) & 2.399e+06 & 639.3 & -- & 15.0 & -- \\
+ &  & sklearn (Elkan) & 2.399e+06 & 550.2 & -- & 15.0 & -- \\
+\midrule
+UCI-Covertype & 50 & Random (Forgy) & 1.684e+06 & 3502.2 & 0.0 & 70.0 & 350.00M \\
+ &  & Multi-Random (Eq.T) & 1.655e+06 & 5530.0 & 0.1 & 98.0 & 490.00M \\
+ &  & k-means++ & 9.274e+05 & 3553.4 & 153.6 & 58.0 & 294.90M \\
+ &  & Greedy k-means++ & 7.844e+05 & 3914.4 & 670.9 & 64.0 & 344.60M \\
+ &  & k-means$\parallel$ (1T) & 1.023e+06 & 2102.9 & 538.8 & 31.0 & 206.13M \\
+ &  & k-means$\parallel$ (6T) & 9.966e+05 & 2775.0 & 179.1 & 50.0 & 301.53M \\
+ &  & sklearn (Lloyd) & \textbf{7.588e+05} & 1662.5 & -- & 30.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{7.588e+05} & \textbf{1306.6} & -- & 30.0 & -- \\
+\midrule
+UCI-Covertype & 100 & Random (Forgy) & 9.216e+05 & 8435.2 & 0.0 & 75.0 & 750.00M \\
+ &  & Multi-Random (Eq.T) & 9.216e+05 & 10955.2 & 0.0 & 112.0 & 1120.00M \\
+ &  & k-means++ & 4.999e+05 & 5722.6 & 237.1 & 56.0 & 569.90M \\
+ &  & Greedy k-means++ & \textbf{4.791e+05} & 6748.8 & 1483.2 & 54.0 & 599.50M \\
+ &  & k-means$\parallel$ (1T) & 4.969e+05 & 8149.0 & 979.5 & 69.0 & 793.00M \\
+ &  & k-means$\parallel$ (6T) & 5.023e+05 & 5336.1 & 306.8 & 51.0 & 608.10M \\
+ &  & sklearn (Lloyd) & 4.816e+05 & \textbf{3939.4} & -- & 70.0 & -- \\
+ &  & sklearn (Elkan) & 4.816e+05 & 4813.0 & -- & 70.0 & -- \\
+\midrule
+UCI-Letter & 10 & Random (Forgy) & 1.699e+05 & \textbf{35.8} & 0.0 & 47.0 & 9.40M \\
+ &  & Multi-Random (Eq.T) & 1.685e+05 & 72.1 & 0.0 & 95.0 & 19.00M \\
+ &  & k-means++ & \textbf{1.680e+05} & 43.0 & 1.1 & 53.0 & 10.78M \\
+ &  & Greedy k-means++ & 1.693e+05 & 43.0 & 4.5 & 53.0 & 11.34M \\
+ &  & k-means$\parallel$ (1T) & 1.683e+05 & 54.0 & 6.9 & 60.0 & 13.74M \\
+ &  & k-means$\parallel$ (6T) & 1.696e+05 & 85.0 & 13.3 & 79.0 & 18.00M \\
+ &  & sklearn (Lloyd) & 1.683e+05 & 113.2 & -- & 80.0 & -- \\
+ &  & sklearn (Elkan) & 1.683e+05 & 134.9 & -- & 80.0 & -- \\
+\midrule
+UCI-Letter & 26 & Random (Forgy) & 1.221e+05 & 171.3 & 0.0 & 84.0 & 43.68M \\
+ &  & Multi-Random (Eq.T) & 1.221e+05 & 206.9 & 0.0 & 94.0 & 48.88M \\
+ &  & k-means++ & 1.220e+05 & 169.2 & 2.9 & 94.0 & 49.38M \\
+ &  & Greedy k-means++ & 1.222e+05 & 154.9 & 14.0 & 72.0 & 39.96M \\
+ &  & k-means$\parallel$ (1T) & \textbf{1.219e+05} & \textbf{134.2} & 16.1 & 67.0 & 40.73M \\
+ &  & k-means$\parallel$ (6T) & 1.224e+05 & 176.6 & 17.3 & 83.0 & 48.49M \\
+ &  & sklearn (Lloyd) & 1.220e+05 & 170.9 & -- & 80.0 & -- \\
+ &  & sklearn (Elkan) & 1.220e+05 & 433.7 & -- & 80.0 & -- \\
+\midrule
+UCI-Letter & 50 & Random (Forgy) & 9.522e+04 & 377.9 & 0.0 & 107.0 & 107.00M \\
+ &  & Multi-Random (Eq.T) & 9.522e+04 & 422.5 & 0.0 & 139.0 & 139.00M \\
+ &  & k-means++ & 9.510e+04 & 310.1 & 5.7 & 91.0 & 91.98M \\
+ &  & Greedy k-means++ & 9.486e+04 & 263.8 & 24.7 & 68.0 & 72.92M \\
+ &  & k-means$\parallel$ (1T) & 9.540e+04 & \textbf{218.1} & 30.4 & 63.0 & 72.88M \\
+ &  & k-means$\parallel$ (6T) & 9.547e+04 & 311.3 & 21.5 & 87.0 & 96.40M \\
+ &  & sklearn (Lloyd) & \textbf{9.452e+04} & 244.2 & -- & 69.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{9.452e+04} & 628.5 & -- & 69.0 & -- \\
+\midrule
+UCI-Shuttle & 10 & Random (Forgy) & 2.144e+05 & 91.8 & 0.0 & 41.0 & 23.78M \\
+ &  & Multi-Random (Eq.T) & 2.143e+05 & 99.4 & 0.0 & 41.0 & 23.78M \\
+ &  & k-means++ & 1.626e+05 & \textbf{53.2} & 2.9 & 23.0 & 13.86M \\
+ &  & Greedy k-means++ & \textbf{1.518e+05} & 53.3 & 11.0 & 16.0 & 11.43M \\
+ &  & k-means$\parallel$ (1T) & 1.621e+05 & 104.8 & 30.6 & 22.0 & 18.91M \\
+ &  & k-means$\parallel$ (6T) & 1.640e+05 & 90.1 & 19.6 & 27.0 & 21.05M \\
+ &  & sklearn (Lloyd) & 1.523e+05 & 61.8 & -- & 16.0 & -- \\
+ &  & sklearn (Elkan) & 1.523e+05 & 85.2 & -- & 16.0 & -- \\
+\midrule
+UCI-Shuttle & 25 & Random (Forgy) & 1.188e+05 & 234.5 & 0.0 & 45.0 & 65.25M \\
+ &  & Multi-Random (Eq.T) & 1.188e+05 & 243.6 & 0.0 & 47.0 & 68.15M \\
+ &  & k-means++ & 4.710e+04 & 155.2 & 7.1 & 29.0 & 43.44M \\
+ &  & Greedy k-means++ & 4.498e+04 & 203.6 & 49.0 & 26.0 & 46.17M \\
+ &  & k-means$\parallel$ (1T) & 4.799e+04 & 173.3 & 47.9 & 24.0 & 49.65M \\
+ &  & k-means$\parallel$ (6T) & 4.723e+04 & 168.8 & 29.4 & 26.0 & 51.45M \\
+ &  & sklearn (Lloyd) & \textbf{4.487e+04} & \textbf{122.3} & -- & 19.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{4.487e+04} & 205.4 & -- & 19.0 & -- \\
+\midrule
+UCI-Shuttle & 50 & Random (Forgy) & 6.661e+04 & 469.8 & 0.0 & 35.0 & 101.50M \\
+ &  & Multi-Random (Eq.T) & 6.457e+04 & 574.3 & 0.0 & 50.0 & 145.00M \\
+ &  & k-means++ & 1.868e+04 & 297.1 & 14.6 & 25.0 & 75.34M \\
+ &  & Greedy k-means++ & \textbf{1.621e+04} & 320.3 & 75.4 & 19.0 & 69.37M \\
+ &  & k-means$\parallel$ (1T) & 1.788e+04 & 543.5 & 102.7 & 45.0 & 160.92M \\
+ &  & k-means$\parallel$ (6T) & 1.760e+04 & 321.3 & 41.1 & 27.0 & 108.43M \\
+ &  & sklearn (Lloyd) & 1.661e+04 & \textbf{251.0} & -- & 25.0 & -- \\
+ &  & sklearn (Elkan) & 1.661e+04 & 371.5 & -- & 25.0 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

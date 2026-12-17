@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\caption{Paired Wilcoxon signed-rank tests against \texttt{k-means++} across all held-out instances (ratios $<1$ favor the competitor; $>1$ favor \texttt{k-means++}). Significance: $^{*}p<0.05$, $^{**}p<0.01$, $^{***}p<0.001$.}
+\label{tab:wilcoxon}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Competitor vs.\ \texttt{k-means++} & Inst. & SSE Ratio & $p_{\text{SSE}}$ (Inst.) & Time Ratio & $p_{\text{Time}}$ (Inst.) & $p_{\text{SSE}}$ (Seeds) \\
+\midrule
+Greedy k-means++ & 18 & 0.998 & 0.084 & 1.090 & 0.0814 & 1.67e-05$^{***}$ \\
+k-means$\parallel$ (1T) & 18 & 1.000 & 0.943 & 1.311 & 0.0737 & 6.60e-01 \\
+k-means$\parallel$ (6T) & 18 & 1.003 & 0.193 & 1.085 & 0.369 & 4.22e-01 \\
+Multi-Random (Eq.T) & 18 & 1.024 & 0.00475$^{**}$ & 1.662 & 7.63e-06$^{***}$ & 4.45e-06$^{***}$ \\
+Random (Forgy) & 18 & 1.028 & 0.00475$^{**}$ & 0.977 & 0.966 & 8.63e-08$^{***}$ \\
+sklearn (Elkan) & 18 & 0.996 & 0.0987 & 1.462 & 0.417 & 1.78e-05$^{***}$ \\
+sklearn (Lloyd) & 18 & 0.996 & 0.0987 & 1.050 & 0.932 & 1.78e-05$^{***}$ \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Ablation: Standard Lloyd vs.\ Elkan triangle-inequality Lloyd on \texttt{UCI-Shuttle} ($k{=}50$, single-threaded). Faster Lloyd increases the relative share of seeding time.}
+\label{tab:ablation-lloyd}
+\small
+\begin{tabular}{llrrrrr}
+\toprule
+Seeding & Lloyd Variant & Seed (ms) & Lloyd (ms) & Total (ms) & Seed Share & Dist. Evals \\
+\midrule
+Greedy k-means++ & elkan & 106.3 & 174.8 & 288.1 & 36.9\% & 14.93M \\
+Greedy k-means++ & standard & 102.0 & 274.2 & 387.4 & 26.3\% & 69.37M \\
+k-means++ & elkan & 20.8 & 220.5 & 243.4 & 8.5\% & 3.68M \\
+k-means++ & standard & 19.4 & 390.6 & 409.9 & 4.7\% & 75.34M \\
+k-means$\parallel$ & elkan & 116.9 & 344.1 & 461.0 & 25.4\% & 28.50M \\
+k-means$\parallel$ & standard & 131.8 & 642.2 & 768.4 & 17.1\% & 160.92M \\
+Random (Forgy) & elkan & 0.0 & 362.8 & 362.8 & 0.0\% & 1.51M \\
+Random (Forgy) & standard & 0.0 & 502.8 & 502.8 & 0.0\% & 101.50M \\
+\bottomrule
+\end{tabular}
+\end{table}

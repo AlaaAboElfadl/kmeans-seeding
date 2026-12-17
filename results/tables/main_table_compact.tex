@@ -1,0 +1,65 @@
+\begin{table}[t]
+\centering
+\caption{Main benchmark comparison at representative $k$ per held-out dataset (medians over repeated seeds; best SSE and total time in \textbf{bold}; Wilcoxon vs.\ \texttt{k-means++}: $^{*}p<0.05$, $^{**}p<0.01$, $^{***}p<0.001$).}
+\label{tab:main-results}
+\scriptsize
+\begin{tabular}{lrlrrrrr}
+\toprule
+Dataset & $k$ & Algorithm & Final SSE (IQR) & Total ms & Seed ms & Iters & Dist. Evals \\
+\midrule
+MNIST-784 & 25 & Random (Forgy) & 2.380e+06 & 32559.8 & 0.0 & 92.0 & 161.00M \\
+ &  & Multi-Random (Eq.T) & 2.380e+06 & 64378.2 & 0.1 & 228.0 & 399.00M \\
+ &  & k-means++ & 2.379e+06 & 41271.8 & 1043.2 & 102.0 & 180.18M \\
+ &  & Greedy k-means++ & \textbf{2.377e+06} & 47386.3 & 5529.9 & 107.0 & 195.72M \\
+ &  & k-means$\parallel$ (1T) & 2.383e+06 & 56363.3 & 3755.4 & 130.0 & 244.94M \\
+ &  & k-means$\parallel$ (6T) & 2.380e+06 & 39417.3 & 1189.8 & 105.0 & 201.12M \\
+ &  & sklearn (Lloyd) & 2.380e+06 & 14873.1 & -- & 87.0 & -- \\
+ &  & sklearn (Elkan) & 2.380e+06 & \textbf{9186.7} & -- & 87.0 & -- \\
+\midrule
+Synth-Ovl & 50 & Random (Forgy) & 5.617e+06 & \textbf{317.1} & 0.0 & 62.0 & 93.00M \\
+ &  & Multi-Random (Eq.T) & 5.617e+06 & 516.1 & 0.0 & 103.0 & 154.50M \\
+ &  & k-means++ & 5.608e+06 & 327.7 & 8.2 & 69.0 & 104.97M \\
+ &  & Greedy k-means++ & 5.609e+06 & 485.4 & 39.8 & 89.0 & 140.88M \\
+ &  & k-means$\parallel$ (1T) & 5.620e+06 & 383.0 & 50.0 & 66.0 & 113.63M \\
+ &  & k-means$\parallel$ (6T) & 5.615e+06 & 327.8 & 33.0 & 62.0 & 108.11M \\
+ &  & sklearn (Lloyd) & \textbf{5.606e+06} & 343.6 & -- & 63.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{5.606e+06} & 683.2 & -- & 63.0 & -- \\
+\midrule
+Synth-Sep & 50 & Random (Forgy) & 1.005e+07 & 254.0 & 0.0 & 53.0 & 79.50M \\
+ &  & Multi-Random (Eq.T) & 9.167e+06 & 556.0 & 0.0 & 111.0 & 166.50M \\
+ &  & k-means++ & 4.589e+05 & 338.0 & 7.7 & 62.0 & 94.47M \\
+ &  & Greedy k-means++ & \textbf{4.581e+05} & 360.3 & 40.6 & 61.0 & 98.88M \\
+ &  & k-means$\parallel$ (1T) & 4.584e+05 & 397.3 & 46.6 & 70.0 & 119.75M \\
+ &  & k-means$\parallel$ (6T) & 4.594e+05 & 402.6 & 30.1 & 75.0 & 127.01M \\
+ &  & sklearn (Lloyd) & 4.582e+05 & \textbf{227.8} & -- & 41.0 & -- \\
+ &  & sklearn (Elkan) & 4.582e+05 & 371.6 & -- & 41.0 & -- \\
+\midrule
+UCI-Covertype & 50 & Random (Forgy) & 1.684e+06 & 3502.2 & 0.0 & 70.0 & 350.00M \\
+ &  & Multi-Random (Eq.T) & 1.655e+06 & 5530.0 & 0.1 & 98.0 & 490.00M \\
+ &  & k-means++ & 9.274e+05 & 3553.4 & 153.6 & 58.0 & 294.90M \\
+ &  & Greedy k-means++ & 7.844e+05 & 3914.4 & 670.9 & 64.0 & 344.60M \\
+ &  & k-means$\parallel$ (1T) & 1.023e+06 & 2102.9 & 538.8 & 31.0 & 206.13M \\
+ &  & k-means$\parallel$ (6T) & 9.966e+05 & 2775.0 & 179.1 & 50.0 & 301.53M \\
+ &  & sklearn (Lloyd) & \textbf{7.588e+05} & 1662.5 & -- & 30.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{7.588e+05} & \textbf{1306.6} & -- & 30.0 & -- \\
+\midrule
+UCI-Letter & 50 & Random (Forgy) & 9.522e+04 & 377.9 & 0.0 & 107.0 & 107.00M \\
+ &  & Multi-Random (Eq.T) & 9.522e+04 & 422.5 & 0.0 & 139.0 & 139.00M \\
+ &  & k-means++ & 9.510e+04 & 310.1 & 5.7 & 91.0 & 91.98M \\
+ &  & Greedy k-means++ & 9.486e+04 & 263.8 & 24.7 & 68.0 & 72.92M \\
+ &  & k-means$\parallel$ (1T) & 9.540e+04 & \textbf{218.1} & 30.4 & 63.0 & 72.88M \\
+ &  & k-means$\parallel$ (6T) & 9.547e+04 & 311.3 & 21.5 & 87.0 & 96.40M \\
+ &  & sklearn (Lloyd) & \textbf{9.452e+04} & 244.2 & -- & 69.0 & -- \\
+ &  & sklearn (Elkan) & \textbf{9.452e+04} & 628.5 & -- & 69.0 & -- \\
+\midrule
+UCI-Shuttle & 50 & Random (Forgy) & 6.661e+04 & 469.8 & 0.0 & 35.0 & 101.50M \\
+ &  & Multi-Random (Eq.T) & 6.457e+04 & 574.3 & 0.0 & 50.0 & 145.00M \\
+ &  & k-means++ & 1.868e+04 & 297.1 & 14.6 & 25.0 & 75.34M \\
+ &  & Greedy k-means++ & \textbf{1.621e+04} & 320.3 & 75.4 & 19.0 & 69.37M \\
+ &  & k-means$\parallel$ (1T) & 1.788e+04 & 543.5 & 102.7 & 45.0 & 160.92M \\
+ &  & k-means$\parallel$ (6T) & 1.760e+04 & 321.3 & 41.1 & 27.0 & 108.43M \\
+ &  & sklearn (Lloyd) & 1.661e+04 & \textbf{251.0} & -- & 25.0 & -- \\
+ &  & sklearn (Elkan) & 1.661e+04 & 371.5 & -- & 25.0 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

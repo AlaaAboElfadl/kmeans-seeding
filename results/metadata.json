@@ -1,0 +1,12 @@
+{
+  "timestamp_utc": "2026-12-16T23:29:05.603914+00:00",
+  "os": "Windows-11-10.0.26100-SP0",
+  "processor": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+  "cpu_count": 12,
+  "python_version": "3.12.10",
+  "binary": "build\\kmeans_bench.exe",
+  "git_commit": "4117dc9",
+  "quick_mode": false,
+  "repeats": 5,
+  "threads": 6
+}

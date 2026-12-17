@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\caption{Hyperparameter tuning for \texttt{k-means$\parallel$} on the held-out training split (\texttt{Synth-Imb} $k{=}25$ and \texttt{UCI-PenDigits} $k{=}20$). Selected configuration in \textbf{bold}.}
+\label{tab:tuning}
+\small
+\begin{tabular}{rrrrr}
+\toprule
+Rounds $r$ & Oversampling $\ell/k$ & Mean Rel. SSE & Mean Seed (ms) & Mean Total (ms) \\
+\midrule
+2 & 0.5 & 33.5411 & 7.17 & 270.94 \\
+2 & 1.0 & 13.8700 & 7.78 & 201.64 \\
+2 & 2.0 & 1.0050 & 8.49 & 25.56 \\
+5 & 0.5 & 1.0052 & 11.40 & 30.39 \\
+5 & 1.0 & 1.0014 & 14.26 & 31.97 \\
+\textbf{5} & \textbf{2.0} & \textbf{1.0000} & \textbf{17.23} & \textbf{36.20} \\
+8 & 0.5 & 1.0003 & 17.59 & 41.11 \\
+8 & 1.0 & 3.2243 & 19.93 & 71.49 \\
+8 & 2.0 & 3.8872 & 25.18 & 61.22 \\
+\bottomrule
+\end{tabular}
+\end{table}
